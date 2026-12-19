@@ -2,7 +2,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { auth } from '../lib/firebase';
-import { apiFetch, backendIsOld } from '../lib/api';
+import { apiFetch } from '../lib/api';
 import {
     GoogleAuthProvider,
     createUserWithEmailAndPassword,
@@ -62,9 +62,6 @@ export const AuthProvider = ({ children }) => {
             const answer = await apiFetch('/auth/me');
             if (answer.ok) {
                 found = await answer.json();
-            } else if (answer.status === 404) {
-                // A backend from before accounts existed: everyone who signs in is let through.
-                found = { role: 'admin', status: 'approved', legacy: true };
             } else {
                 found = { role: 'teacher', status: 'unknown' };
             }
@@ -72,7 +69,6 @@ export const AuthProvider = ({ children }) => {
             found = { role: 'teacher', status: 'unknown' };
         }
         if (askedFor.current !== current.uid || auth.currentUser?.uid !== current.uid) return null;
-        backendIsOld(Boolean(found.legacy));
         setAccount(found);
         return found;
     }, []);

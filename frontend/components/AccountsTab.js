@@ -36,11 +36,6 @@ function MyAccount() {
                     <span className="text-xs font-bold px-3 py-1 rounded-full border bg-white text-slate-700 border-slate-200">{role}</span>
                 )}
             </div>
-            {account?.legacy && (
-                <p className="text-sm text-slate-500 mt-6">
-                    Accounts and approvals start working once the backend is updated.
-                </p>
-            )}
         </div>
     );
 }
@@ -53,7 +48,7 @@ export default function AccountsTab({ onWaitingChange }) {
     const [message, setMessage] = useState('');
     const [approvalRequired, setApprovalRequired] = useState(false);
 
-    const canManage = isAdmin && !account?.legacy;
+    const canManage = isAdmin;
 
     const load = useCallback(async () => {
         setLoadingAccounts(true);

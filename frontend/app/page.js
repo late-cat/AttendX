@@ -112,7 +112,7 @@ function Dashboard() {
   const [allStudents, setAllStudents] = useState([]);
   const [waitingAccounts, setWaitingAccounts] = useState(0);
 
-  const canManageAccounts = isAdmin && !account?.legacy;
+  const canManageAccounts = isAdmin;
 
   useEffect(() => {
     if (!canManageAccounts) return;
