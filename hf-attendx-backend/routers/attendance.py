@@ -1,5 +1,6 @@
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from core.security import require_admin, require_user
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import base64
@@ -18,7 +19,7 @@ from vision.liveness import assess_blink
 import time
 import logging
 
-router = APIRouter(prefix="/attendance", tags=["Attendance"])
+router = APIRouter(prefix="/attendance", tags=["Attendance"], dependencies=[Depends(require_user)])
 logger = logging.getLogger(__name__)
 
 @router.get("/logs")
@@ -64,7 +65,7 @@ def get_today_logs_endpoint(refresh: bool = False):
     except Exception as e:
         return {"logs": [], "stats": {"present": 0, "total_entries": 0}, "error": str(e)}
 
-@router.delete("/clear/today")
+@router.delete("/clear/today", dependencies=[Depends(require_admin)])
 def clear_today_attendance_endpoint():
     """Clear only today's attendance records."""
     try:

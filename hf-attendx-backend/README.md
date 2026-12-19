@@ -40,11 +40,27 @@ Set these in HF Space Settings → Variables and Secrets:
 
 - `FIREBASE_STORAGE_BUCKET` - Your Firebase Storage bucket name
 - `FIREBASE_SERVICE_ACCOUNT` - Firebase Admin service-account JSON (required in production)
+- `ADMIN_EMAILS` - Addresses that are always admins, separated by commas (they must sign in with Google or a confirmed email). When it is not set, the oldest account of the Firebase project is the admin
+- `REQUIRE_APPROVAL` - `false` (default, for a demo): anyone who creates an account can use the system at once, as a teacher. `true`: a new account waits until an admin approves it
+- `ALLOWED_ORIGINS` - Sites allowed to call this API, separated by commas
 - `APP_ENV` - Set to `local` for local development; production deployments do not use the local key fallback
 - `SCHOOL_LAT`, `SCHOOL_LNG`, `ALLOWED_RADIUS_METERS` - Institution geofence configuration
 - `FACE_MATCH_THRESHOLD` - ArcFace cosine-distance threshold; calibrate with labeled institutional samples
 - `MIN_FACE_SIZE`, `MIN_FACE_BLUR_SCORE`, `MIN_FACE_BRIGHTNESS`, `MAX_FACE_BRIGHTNESS` - Advisory classroom face-quality thresholds
 - `ENFORCE_FACE_QUALITY` - Optional strict mode; keep `false` for group/classroom photos
+
+## Who can do what
+
+Every request except `/` and `/system/status` must carry the caller's Firebase
+sign-in as `Authorization: Bearer <ID token>`.
+
+| | Signed-in account | Admin |
+|---|---|---|
+| Take attendance, see logs, register students and teachers | yes | yes |
+| Delete students or teachers, clear today's attendance | no | yes |
+| See accounts, change roles, switch an account off (`/accounts`) | no | yes |
+
+`pytest tests` checks this for every route, without Firebase or the face models.
 
 ## Firebase Setup
 

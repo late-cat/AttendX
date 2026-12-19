@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/components/AuthContext';
 import { useRouter } from 'next/navigation';
 import WebcamCapture from '@/components/WebcamCapture';
-import API_BASE_URL from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { formatDate, formatTime } from '@/lib/utils'; // Imported utilities
 import { db, doc, onSnapshot } from '@/lib/firebase'; // For sync version listener
 import {
@@ -24,6 +24,7 @@ import StudentManagementTab from '@/components/StudentManagementTab';
 import TeacherManagementTab from '@/components/TeacherManagementTab';
 import SyncStatusBanner from '@/components/SyncStatusBanner';
 import AboutTab from '@/components/AboutTab';
+import AccountsTab from '@/components/AccountsTab';
 
 const Icons = {
   home: <HomeIcon />,
@@ -57,12 +58,12 @@ const TABS = [
   { id: 'students', label: 'Student Mgmt', icon: Icons.users },
   { id: 'teachers', label: 'Teacher Mgmt', icon: Icons.teacher },
   { id: 'teacher_checkin', label: 'Teacher Check-in', icon: Icons.location },
-  { id: 'settings', label: 'Settings', icon: Icons.settings },
+  { id: 'settings', label: 'Accounts', icon: Icons.settings },
   { id: 'about', label: 'About', icon: Icons.info },
 ];
 
-export default function Home() {
-  const { user, loading, logout } = useAuth();
+function Dashboard() {
+  const { user, account, isAdmin, loading, logout } = useAuth();
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState('overview');
@@ -103,6 +104,17 @@ export default function Home() {
   const [missingStudents, setMissingStudents] = useState([]);
   const [manualOverrides, setManualOverrides] = useState([]);
   const [allStudents, setAllStudents] = useState([]);
+  const [waitingAccounts, setWaitingAccounts] = useState(0);
+
+  const canManageAccounts = isAdmin && !account?.legacy;
+
+  useEffect(() => {
+    if (!canManageAccounts) return;
+    apiFetch('/accounts')
+      .then(res => res.ok ? res.json() : null)
+      .then(data => setWaitingAccounts(data?.waiting || 0))
+      .catch(() => { });
+  }, [canManageAccounts, activeTab]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -194,23 +206,23 @@ export default function Home() {
     }
 
     try {
-      const resStatus = await fetch(`${API_BASE_URL}/system/status`);
+      const resStatus = await apiFetch(`/system/status`);
       setStats(prev => ({ ...prev, system_status: resStatus.ok ? 'Online' : 'Offline' }));
 
       if (resStatus.ok) {
-        const resStats = await fetch(`${API_BASE_URL}/stats`);
+        const resStats = await apiFetch(`/stats`);
         if (resStats.ok) {
           const statsData = await resStats.json();
           setStats(prev => ({ ...prev, total_students: statsData.total_students }));
         }
       }
 
-      const resToday = await fetch(`${API_BASE_URL}/attendance/today`);
+      const resToday = await apiFetch(`/attendance/today`);
       const dataToday = await resToday.json();
       setTodayLogs(dataToday.logs || []);
       setStats(prev => ({ ...prev, present: dataToday.stats?.present || 0 }));
 
-      const resTeacherToday = await fetch(`${API_BASE_URL}/attendance/teacher/today`);
+      const resTeacherToday = await apiFetch(`/attendance/teacher/today`);
       if (resTeacherToday.ok) {
         const dataTeacherToday = await resTeacherToday.json();
         setTeacherTodayLogs(dataTeacherToday.logs || []);
@@ -230,7 +242,7 @@ export default function Home() {
     }
 
     try {
-      let url = `${API_BASE_URL}/attendance/logs`;
+      let url = '/attendance/logs';
 
       if (filter === 'today') {
         const now = new Date();
@@ -242,11 +254,11 @@ export default function Home() {
         url += `?days=15`;  // 'all' = max 15 days
       }
 
-      const res = await fetch(url);
+      const res = await apiFetch(url);
       const data = await res.json();
       setAllLogs(data.logs || []);
 
-      const tRes = await fetch(`${API_BASE_URL}/attendance/teacher/logs`);
+      const tRes = await apiFetch(`/attendance/teacher/logs`);
       if (tRes.ok) {
         const tData = await tRes.json();
         setTeacherAllLogs(tData.logs || []);
@@ -274,7 +286,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!loading && user) {
-      fetch(`${API_BASE_URL}/students`).then(res => res.json()).then(data => {
+      apiFetch(`/students`).then(res => res.json()).then(data => {
         setAllStudents(data.students || []);
       }).catch(err => console.error("Failed to fetch students", err));
     }
@@ -368,7 +380,7 @@ export default function Home() {
         files.forEach(file => formData.append(files.length === 1 ? 'file' : 'files', file));
         formData.append('save', 'false');
         const endpoint = files.length === 1 ? '/recognize' : '/recognize/batch';
-        const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+        const res = await apiFetch(`${endpoint}`, {
           method: 'POST',
           body: formData
         });
@@ -440,7 +452,7 @@ export default function Home() {
            return;
         }
         
-        const res = await fetch(`${API_BASE_URL}/attendance/finalize`, {
+        const res = await apiFetch(`/attendance/finalize`, {
            method: 'POST',
            headers: { 'Content-Type': 'application/json' },
            body: JSON.stringify({
@@ -516,14 +528,14 @@ export default function Home() {
       return;
     }
     try {
-      const res = await fetch(`${API_BASE_URL}/attendance/clear/today`, { method: 'DELETE' });
+      const res = await apiFetch(`/attendance/clear/today`, { method: 'DELETE' });
       if (res.ok) {
         const data = await res.json();
-        alert(`Success: ${data.message}`);
+        alert(`Cleared ${data.deleted ?? 0} attendance record${data.deleted === 1 ? '' : 's'} for today.`);
         invalidateCache();
         fetchOverviewData(true);
       } else {
-        alert('Error: Server error - Could not clear attendance');
+        alert(res.status === 403 ? 'Only an admin can clear attendance.' : 'Error: Server error - Could not clear attendance');
       }
     } catch (e) {
       alert('Error: Failed to clear attendance - Network error');
@@ -596,7 +608,7 @@ export default function Home() {
               
               const endpointAction = actionType === 'teacher_checkout' ? 'check-out' : 'check-in';
               
-              const res = await fetch(`${API_BASE_URL}/attendance/teacher/${endpointAction}`, {
+              const res = await apiFetch(`/attendance/teacher/${endpointAction}`, {
                  method: 'POST',
                  headers: { 'Content-Type': 'application/json' },
                  body: JSON.stringify({
@@ -992,9 +1004,11 @@ export default function Home() {
                      </>
                  )}
                  
-                <button onClick={clearTodayAttendance} className="btn text-sm px-3 py-2 bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 rounded-2xl flex items-center gap-2 font-bold shadow-sm">
-                  {Icons.trashLg} Clear
-                </button>
+                {isAdmin && (
+                  <button onClick={clearTodayAttendance} className="btn text-sm px-3 py-2 bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 rounded-2xl flex items-center gap-2 font-bold shadow-sm">
+                    {Icons.trashLg} Clear
+                  </button>
+                )}
                 <button onClick={exportCSV} className="btn btn-secondary text-sm flex items-center gap-2 rounded-2xl">{Icons.downloadLg} Export CSV</button>
               </div>
             </div>
@@ -1100,10 +1114,13 @@ export default function Home() {
 
 
       case 'students':
-        return <StudentManagementTab onDataChange={invalidateCache} />;
+        return <StudentManagementTab onDataChange={invalidateCache} canDelete={isAdmin} />;
 
       case 'teachers':
-        return <TeacherManagementTab onDataChange={invalidateCache} />;
+        return <TeacherManagementTab onDataChange={invalidateCache} canManage={isAdmin} />;
+
+      case 'settings':
+        return <AccountsTab onWaitingChange={setWaitingAccounts} />;
 
       case 'about':
         return <AboutTab />;
@@ -1175,6 +1192,9 @@ export default function Home() {
                 {tab.icon}
               </div>
               {tab.label}
+              {tab.id === 'settings' && waitingAccounts > 0 && (
+                <span className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full bg-amber-400 text-white text-xs font-extrabold flex items-center justify-center" title={`${waitingAccounts} waiting for approval`}>{waitingAccounts}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -1182,10 +1202,10 @@ export default function Home() {
         <div className="p-4 border-t border-slate-300/30 relative z-10">
           <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200 shadow-[inset_0_2px_4px_rgba(0,0,0,0.04),0_1px_1px_rgba(255,255,255,1)] hover:bg-slate-100 transition-colors group cursor-pointer" onClick={logout}>
             <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center font-bold text-indigo-600 shadow-sm border border-slate-200 group-hover:shadow-[inset_0_2px_4px_rgba(0,0,0,0.06)] transition-shadow">
-              {user?.displayName?.[0] || 'U'}
+              {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
             </div>
             <div className="flex-1 overflow-hidden">
-              <p className="text-sm font-bold text-slate-700 truncate">{user?.displayName || 'User'}</p>
+              <p className="text-sm font-bold text-slate-700 truncate">{user?.displayName || user?.email || 'User'}</p>
               <button className="text-xs font-semibold text-slate-400 group-hover:text-rose-500 text-left transition-colors">Sign Out</button>
             </div>
           </div>
@@ -1198,7 +1218,7 @@ export default function Home() {
           <div>
             <h2 className="text-2xl font-bold text-slate-700 m-0">{TABS.find(t => t.id === activeTab)?.label}</h2>
             {activeTab === 'overview' && (
-              <p className="text-sm md:text-base font-medium text-slate-500 mt-1">Welcome back, Administrator.</p>
+              <p className="text-sm md:text-base font-medium text-slate-500 mt-1">Welcome back, {user?.displayName?.split(' ')[0] || (isAdmin ? 'Administrator' : 'Teacher')}.</p>
             )}
           </div>
 
@@ -1211,4 +1231,72 @@ export default function Home() {
       </div>
     </main >
   );
+}
+
+function AccountScreen({ title, children, onSignOut, email }) {
+  return (
+    <div className="login-page-bg">
+      <div className="login-card-new">
+        <img src="/attendx_logo.png" alt="AttendX Logo" width="80" height="80" className="login-logo-img" />
+        <h1 className="login-app-name" style={{ fontSize: '1.6rem' }}>{title}</h1>
+        {children}
+        {email && <p className="login-note">Signed in as {email}</p>}
+        {onSignOut && (
+          <div className="login-switch" style={{ justifyContent: 'center' }}>
+            <button type="button" onClick={onSignOut}>Sign out</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function Home() {
+  const { user, account, loading, logout, refreshAccount } = useAuth();
+  const router = useRouter();
+  const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    if (!loading && !user) router.push('/login');
+  }, [user, loading, router]);
+
+  if (loading || !user) return null;
+
+  if (!account) {
+    return (
+      <AccountScreen title="One moment…">
+        <p className="login-tagline" style={{ marginBottom: 0 }}>Checking your account.</p>
+      </AccountScreen>
+    );
+  }
+
+  if (account.status === 'pending') {
+    const checkAgain = async () => {
+      setChecking(true);
+      await refreshAccount();
+      setChecking(false);
+    };
+    return (
+      <AccountScreen title="Waiting for approval" onSignOut={logout} email={user.email}>
+        <p className="login-tagline" style={{ marginBottom: 20 }}>
+          Your account is created. An admin has to approve it before you can use AttendX. This page opens by itself once they do.
+        </p>
+        <button type="button" className="login-submit-btn" onClick={checkAgain} disabled={checking}>
+          {checking ? 'Checking…' : 'Check again'}
+        </button>
+      </AccountScreen>
+    );
+  }
+
+  if (account.status === 'blocked') {
+    return (
+      <AccountScreen title="Account switched off" onSignOut={logout} email={user.email}>
+        <p className="login-tagline" style={{ marginBottom: 0 }}>
+          An admin has switched this account off. Ask them if you think this is a mistake.
+        </p>
+      </AccountScreen>
+    );
+  }
+
+  return <Dashboard />;
 }

@@ -1,16 +1,33 @@
 
 import os
+from typing import ClassVar
 from pydantic_settings import BaseSettings
+
+
+def _listed(name: str, default: str = "") -> list:
+    """A comma-separated environment variable, as a list.
+
+    These are read here and kept out of the settings' own fields: as fields,
+    a plain `a,b` value would be rejected at startup for not being JSON.
+    """
+    return [value.strip() for value in os.environ.get(name, default).split(",") if value.strip()]
+
 
 class Settings(BaseSettings):
     APP_NAME: str = "AttendX Backend"
     VERSION: str = "2.0.0"
     
-    API_KEY: str = os.environ.get("API_KEY", "attendx-secret-key-change-me")
-    ALLOWED_ORIGINS: list = os.environ.get(
-        "ALLOWED_ORIGINS", 
-        "https://attend-x-gamma.vercel.app,https://attend-x-alpha.vercel.app,http://localhost:3000"
-    ).split(",")
+    # Addresses that are always admins, separated by commas. They must sign in
+    # with a verified address (Google, or a confirmed email).
+    ADMIN_EMAILS: ClassVar[list] = [e.lower() for e in _listed("ADMIN_EMAILS")]
+    # Off (the default, for a demo): anyone who creates an account can use the
+    # system at once, as a teacher. On: a new account waits until an admin
+    # approves it. Either way only admins can delete or manage accounts.
+    REQUIRE_APPROVAL: ClassVar[bool] = os.environ.get("REQUIRE_APPROVAL", "false").strip().lower() in {"1", "true", "yes", "on"}
+    ALLOWED_ORIGINS: ClassVar[list] = _listed(
+        "ALLOWED_ORIGINS",
+        "https://attend-x-gamma.vercel.app,https://attend-x-alpha.vercel.app,http://localhost:3000",
+    )
     
     BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     TEMP_DIR: str = os.path.join(BASE_DIR, "temp_uploads")

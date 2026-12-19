@@ -776,7 +776,7 @@ h1 {
 .login-tagline {
   color: #64748b;
   font-size: 1rem;
-  margin-bottom: 40px;
+  margin-bottom: 28px;
   font-weight: 500;
 }
 
@@ -810,7 +810,7 @@ h1 {
 .login-divider {
   display: flex;
   align-items: center;
-  margin: 30px 0;
+  margin: 22px 0;
   color: #94a3b8;
   font-size: 0.85rem;
 }
@@ -827,11 +827,109 @@ h1 {
   padding: 0 15px;
 }
 
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.login-input {
+  width: 100%;
+  padding: 14px 20px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 50px;
+  font-size: 1rem;
+  color: #1e293b;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.login-input::placeholder {
+  color: #94a3b8;
+}
+
+.login-input:focus {
+  border-color: #818cf8;
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.25);
+}
+
+.login-submit-btn {
+  width: 100%;
+  padding: 14px 24px;
+  background: #1e293b;
+  border: none;
+  border-radius: 50px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+}
+
+.login-submit-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+}
+
+.login-submit-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.login-switch {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 16px 4px 0;
+}
+
+.login-switch button {
+  background: none;
+  border: none;
+  padding: 4px 0;
+  color: #4f46e5;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login-switch button:hover {
+  text-decoration: underline;
+}
+
+.login-problem {
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+.login-note {
+  margin: 14px 0 0;
+  color: #64748b;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.login-form .login-note {
+  margin: 0;
+}
+
 .login-features {
   display: flex;
   justify-content: center;
   gap: 20px;
   flex-wrap: wrap;
+  margin-top: 28px;
 }
 
 .login-feature {
@@ -844,7 +942,7 @@ h1 {
 }
 
 .login-footer {
-  margin-top: 30px;
+  margin-top: 22px;
   color: #94a3b8;
   font-size: 0.8rem;
 }

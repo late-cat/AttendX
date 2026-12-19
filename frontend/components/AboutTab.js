@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { GLASS_STYLES } from '../lib/styles';
-import API_BASE_URL from '../lib/api';
+import { apiFetch } from '../lib/api';
 import { TechIcons, FeatureIcons, TEAM, TEAM_NAMES, TECH_STACK } from '../lib/about-assets';
 
 export default function AboutTab() {
@@ -14,7 +14,7 @@ export default function AboutTab() {
     useEffect(() => {
         const fetchContributors = async () => {
             try {
-                const res = await fetch(`${API_BASE_URL}/students`);
+                const res = await apiFetch('/students');
                 if (res.ok) {
                     const data = await res.json();
                     setContributors(data.students || []);

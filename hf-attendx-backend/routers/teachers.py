@@ -1,6 +1,6 @@
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
 from core.config import settings
-from core.security import get_api_key
+from core.security import require_admin, require_user
 from core.cache import cache
 from services.firebase_storage import (
     upload_student_images,
@@ -24,7 +24,7 @@ import logging
 import re
 from firebase_admin import firestore
 
-router = APIRouter(tags=["Teachers"])
+router = APIRouter(tags=["Teachers"], dependencies=[Depends(require_user)])
 logger = logging.getLogger(__name__)
 
 
@@ -57,7 +57,6 @@ async def register_teacher(
     name: str = Form(...), 
     department: str = Form(""),
     files: list[UploadFile] = File(...),
-    api_key: str = Depends(get_api_key)
 ):
     if not name or not files:
         raise HTTPException(status_code=400, detail="Name and images required")
@@ -153,7 +152,7 @@ def list_teachers():
         return {"teachers": [], "total": 0, "error": str(e)}
 
 @router.delete("/delete-teacher/{teacher_name}")
-async def delete_teacher(teacher_name: str, api_key: str = Depends(get_api_key)):
+async def delete_teacher(teacher_name: str, admin: dict = Depends(require_admin)):
     try:
         teacher_name = sanitize_teacher_name(teacher_name)
         teacher_dir = os.path.join(settings.TEACHER_FACES_DIR, teacher_name)

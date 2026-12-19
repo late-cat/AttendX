@@ -2,7 +2,7 @@
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request
 from typing import List, Optional
 from core.config import settings
-from core.security import get_api_key
+from core.security import require_admin, require_user
 from core.cache import cache
 from services.firebase_storage import (
     upload_student_images, upload_embedding, delete_student_storage_data,
@@ -30,7 +30,7 @@ import re
 import time
 from collections import defaultdict
 
-router = APIRouter(tags=["Students"])
+router = APIRouter(tags=["Students"], dependencies=[Depends(require_user)])
 logger = logging.getLogger(__name__)
 
 def sanitize_student_name(name: str) -> str:
@@ -224,7 +224,6 @@ async def register_student(
     section: str = Form(""),
     roll_number: str = Form(""),
     files: list[UploadFile] = File(...),
-    api_key: str = Depends(get_api_key)  # Protected
 ):
     """Register a new student."""
     if not name or not files:
@@ -356,7 +355,7 @@ def get_students_with_attendance(refresh: bool = False):
 @router.delete("/delete-student/{student_name}")
 async def delete_student(
     student_name: str,
-    api_key: str = Depends(get_api_key)  # Protected
+    admin: dict = Depends(require_admin),
 ):
     """Delete a student."""
     try:

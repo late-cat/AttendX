@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
-import API_BASE_URL, { authenticatedFetch } from '../lib/api';
+import { apiFetch, reasonOf } from '../lib/api';
 import {
     UserPlusIcon, CheckIcon, UsersIcon, AlertIcon, TrashIcon
 } from '../lib/icons';
 
-export default function StudentManagementTab({ onDataChange }) {
+export default function StudentManagementTab({ onDataChange, canDelete = true }) {
     const [studentName, setStudentName] = useState('');
     const [studentClass, setStudentClass] = useState('');
     const [studentSection, setStudentSection] = useState('');
@@ -32,7 +32,7 @@ export default function StudentManagementTab({ onDataChange }) {
 
         setLoadingStudents(true);
         try {
-            const res = await fetch(`${API_BASE_URL}/students/with-attendance`);
+            const res = await apiFetch('/students/with-attendance');
             if (res.ok) {
                 const data = await res.json();
                 setStudents(data.students || []);
@@ -67,7 +67,7 @@ export default function StudentManagementTab({ onDataChange }) {
             formData.append('roll_number', studentRoll);
             selectedFiles.forEach(file => formData.append('files', file));
 
-            const res = await authenticatedFetch('/register-student', {
+            const res = await apiFetch('/register-student', {
                 method: 'POST',
                 body: formData
             });
@@ -105,11 +105,14 @@ export default function StudentManagementTab({ onDataChange }) {
         setDeletingStudent(name);
 
         try {
-            const res = await authenticatedFetch(`/delete-student/${encodeURIComponent(name)}`, {
+            const res = await apiFetch(`/delete-student/${encodeURIComponent(name)}`, {
                 method: 'DELETE'
             });
 
-            if (!res.ok) throw new Error('Delete failed');
+            if (!res.ok) {
+                setMessage(await reasonOf(res, 'Delete failed.'));
+                return;
+            }
 
             const data = await res.json();
             setMessage(data.message);
@@ -154,6 +157,7 @@ export default function StudentManagementTab({ onDataChange }) {
                             <label className="block text-sm font-bold mb-2 text-slate-700">Class</label>
                             <div className="relative">
                                 <select
+                                    aria-label="Class"
                                     value={studentClass}
                                     onChange={(e) => setStudentClass(e.target.value)}
                                     className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 pr-10 text-slate-800 focus:outline-none focus:border-slate-400 shadow-sm appearance-none cursor-pointer"
@@ -173,6 +177,7 @@ export default function StudentManagementTab({ onDataChange }) {
                             <label className="block text-sm font-bold mb-2 text-slate-700">Section</label>
                             <div className="relative">
                                 <select
+                                    aria-label="Section"
                                     value={studentSection}
                                     onChange={(e) => setStudentSection(e.target.value)}
                                     className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 pr-10 text-slate-800 focus:outline-none focus:border-slate-400 shadow-sm appearance-none cursor-pointer"
@@ -204,6 +209,7 @@ export default function StudentManagementTab({ onDataChange }) {
                         <label className="block text-sm font-bold mb-2 text-slate-700">Upload Photos (3-5 recommended)</label>
                         <input
                             type="file"
+                            aria-label="Upload photos"
                             multiple
                             accept="image/*"
                             onChange={handleFileChange}
@@ -284,8 +290,9 @@ export default function StudentManagementTab({ onDataChange }) {
                                         </div>
                                         <div className="flex items-center gap-2 flex-shrink-0">
                                             <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 shadow-sm">{pct}%</span>
-                                            <button
+                                            {canDelete && <button
                                                 onClick={() => handleDelete(student.name)}
+                                                aria-label={`Delete ${student.name}`}
                                                 disabled={deletingStudent === student.name}
                                                 className="glass-delete-btn disabled:opacity-50"
                                                 title="Delete student"
@@ -300,7 +307,7 @@ export default function StudentManagementTab({ onDataChange }) {
                                                         <line x1="14" y1="11" x2="14" y2="17"></line>
                                                     </svg>
                                                 )}
-                                            </button>
+                                            </button>}
                                         </div>
                                     </div>
                                 </div>

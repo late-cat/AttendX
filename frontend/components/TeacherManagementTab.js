@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import API_BASE_URL, { authenticatedFetch } from '../lib/api';
+import { apiFetch, reasonOf } from '../lib/api';
 import { UserPlusIcon, CheckIcon, UsersIcon } from '../lib/icons';
 
-export default function TeacherManagementTab({ onDataChange }) {
+export default function TeacherManagementTab({ onDataChange, canManage = true }) {
     const [teacherName, setTeacherName] = useState('');
     const [teacherDepartment, setTeacherDepartment] = useState('');
     const [selectedFiles, setSelectedFiles] = useState([]);
@@ -28,7 +28,7 @@ export default function TeacherManagementTab({ onDataChange }) {
 
         setLoadingTeachers(true);
         try {
-            const res = await fetch(`${API_BASE_URL}/teachers`);
+            const res = await apiFetch('/teachers');
             if (res.ok) {
                 const data = await res.json();
                 setTeachers(data.teachers || []);
@@ -61,7 +61,7 @@ export default function TeacherManagementTab({ onDataChange }) {
             formData.append('department', teacherDepartment);
             selectedFiles.forEach(file => formData.append('files', file));
 
-            const res = await authenticatedFetch('/register-teacher', {
+            const res = await apiFetch('/register-teacher', {
                 method: 'POST',
                 body: formData
             });
@@ -96,11 +96,14 @@ export default function TeacherManagementTab({ onDataChange }) {
         setDeletingTeacher(name);
 
         try {
-            const res = await authenticatedFetch(`/delete-teacher/${encodeURIComponent(name)}`, {
+            const res = await apiFetch(`/delete-teacher/${encodeURIComponent(name)}`, {
                 method: 'DELETE'
             });
 
-            if (!res.ok) throw new Error('Delete failed');
+            if (!res.ok) {
+                setMessage(await reasonOf(res, 'Delete failed.'));
+                return;
+            }
 
             const data = await res.json();
             setMessage(data.message);
@@ -156,6 +159,7 @@ export default function TeacherManagementTab({ onDataChange }) {
                         <label className="block text-sm font-bold mb-2 text-slate-700">Upload Photos (3-5 recommended)</label>
                         <input
                             type="file"
+                            aria-label="Upload photos"
                             multiple
                             accept="image/*"
                             onChange={handleFileChange}
@@ -221,8 +225,9 @@ export default function TeacherManagementTab({ onDataChange }) {
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2 flex-shrink-0">
-                                        <button
+                                        {canManage && <button
                                             onClick={() => handleDelete(teacher.name)}
+                                            aria-label={`Delete ${teacher.name}`}
                                             disabled={deletingTeacher === teacher.name}
                                             className="glass-delete-btn disabled:opacity-50"
                                             title="Delete teacher"
@@ -237,7 +242,7 @@ export default function TeacherManagementTab({ onDataChange }) {
                                                     <line x1="14" y1="11" x2="14" y2="17"></line>
                                                 </svg>
                                             )}
-                                        </button>
+                                        </button>}
                                     </div>
                                 </div>
                             </div>

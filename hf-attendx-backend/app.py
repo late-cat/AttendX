@@ -19,7 +19,7 @@ sys.path.insert(0, current_dir)
 from core.config import settings
 from config.firebase_admin import initialize_firebase
 from services.firebase_storage import download_all_embeddings
-from routers import general, attendance, students, teachers
+from routers import general, attendance, students, teachers, accounts
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -68,6 +68,7 @@ app.include_router(general.router)
 app.include_router(attendance.router)
 app.include_router(students.router)
 app.include_router(teachers.router)
+app.include_router(accounts.router)
 
 if __name__ == "__main__":
     import uvicorn

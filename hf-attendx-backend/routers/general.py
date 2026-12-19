@@ -1,5 +1,6 @@
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from core.security import require_user
 from services.firestore_db import get_sync_version
 from services.firebase_storage import get_storage_usage
 from core.config import settings
@@ -14,9 +15,14 @@ def read_root():
 
 @router.get("/system/status")
 def get_status():
-    return {"status": "online", "model": "ArcFace", "backend": "FastAPI"}
+    return {
+        "status": "online",
+        "model": "ArcFace",
+        "backend": "FastAPI",
+        "approvalRequired": settings.REQUIRE_APPROVAL,
+    }
 
-@router.get("/stats")
+@router.get("/stats", dependencies=[Depends(require_user)])
 def get_stats():
     """Return system statistics."""
     total_students = 0
@@ -29,7 +35,7 @@ def get_stats():
         "threshold": settings.FACE_MATCH_THRESHOLD
     }
 
-@router.get("/storage/stats")
+@router.get("/storage/stats", dependencies=[Depends(require_user)])
 def get_storage_stats():
     """Return Firebase Storage statistics."""
     try:
@@ -42,7 +48,7 @@ def get_storage_stats():
     except Exception as e:
         return {"status": "error", "error": str(e)}
 
-@router.get("/sync/version")
+@router.get("/sync/version", dependencies=[Depends(require_user)])
 def get_sync_version_endpoint():
     """Get current sync version for cache invalidation."""
     return get_sync_version()
