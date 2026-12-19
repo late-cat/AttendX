@@ -2,7 +2,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { auth } from '../lib/firebase';
-import { apiFetch } from '../lib/api';
+import { apiFetch, backendIsOld } from '../lib/api';
 import {
     GoogleAuthProvider,
     createUserWithEmailAndPassword,
@@ -72,6 +72,7 @@ export const AuthProvider = ({ children }) => {
             found = { role: 'teacher', status: 'unknown' };
         }
         if (askedFor.current !== current.uid || auth.currentUser?.uid !== current.uid) return null;
+        backendIsOld(Boolean(found.legacy));
         setAccount(found);
         return found;
     }, []);
