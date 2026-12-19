@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/components/AuthContext';
 import { useRouter } from 'next/navigation';
 import WebcamCapture from '@/components/WebcamCapture';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, reasonOf } from '@/lib/api';
 import { formatDate, formatTime } from '@/lib/utils'; // Imported utilities
 import { db, doc, onSnapshot } from '@/lib/firebase'; // For sync version listener
 import {
@@ -61,6 +61,12 @@ const TABS = [
   { id: 'settings', label: 'Accounts', icon: Icons.settings },
   { id: 'about', label: 'About', icon: Icons.info },
 ];
+
+const locationProblem = (error) => {
+  if (error?.code === 1) return 'Location is blocked for this site. Allow it from the icon in the address bar and try again.';
+  if (error?.code === 3) return 'Finding your location took too long. Move near a window or outdoors and try again.';
+  return 'Could not find your location. Check that location is switched on and try again.';
+};
 
 function Dashboard() {
   const { user, account, isAdmin, loading, logout } = useAuth();
@@ -330,7 +336,7 @@ function Dashboard() {
             },
             (error) => {
                 setLocationStatus('error');
-                setLocationMessage(error.message || "Failed to verify location");
+                setLocationMessage(locationProblem(error));
             },
             { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
         );
@@ -384,7 +390,13 @@ function Dashboard() {
           method: 'POST',
           body: formData
         });
-        if (!res.ok) throw new Error("API Error");
+        if (!res.ok) {
+          const why = res.status === 429
+            ? 'Too many scans in a short time. Wait a minute and try again.'
+            : await reasonOf(res, 'The server could not read these photos. Try again.');
+          setScanResult({ status: 'error', faces: [{ name: 'Could not scan', message: why }] });
+          return;
+        }
         const data = await res.json();
         const details = data.details || [];
 
@@ -424,7 +436,7 @@ function Dashboard() {
          setScanResult({ status: 'error', faces: [{ name: 'Unknown', message: 'No face detected in the selected photos' }] });
        }
     } catch (e) {
-      setScanResult({ status: 'error', faces: [{ name: 'Connection Error', message: "Check backend server" }] });
+      setScanResult({ status: 'error', faces: [{ name: 'Connection Error', message: "Could not reach the server. Check your internet and try again." }] });
     } finally {
       setIsUploading(false);
     }
@@ -634,12 +646,12 @@ function Dashboard() {
               setIsUploading(false);
            }
         }, (error) => {
-           alert(`Error getting location: ${error.message}`);
+           alert(locationProblem(error));
            setIsUploading(false);
         }, {
            enableHighAccuracy: true,
            timeout: 15000,
-           maximumAge: 0
+           maximumAge: 60000
         });
     };
     reader.onerror = () => {

@@ -225,6 +225,16 @@ def teacher_liveness_probe(request: TeacherLivenessRequest):
             if os.path.exists(temp_path):
                 os.remove(temp_path)
 
+def _registered_student_names() -> set:
+    """Everyone attendance can be saved for: students with metadata or a face on file."""
+    from services.firestore_db import get_all_students_from_metadata
+
+    names = {student["name"] for student in get_all_students_from_metadata()}
+    if os.path.exists(settings.EMBEDDINGS_DIR):
+        names |= {f[:-4] for f in os.listdir(settings.EMBEDDINGS_DIR) if f.endswith(".npy")}
+    return names
+
+
 @router.post("/finalize")
 def finalize_attendance(request: FinalizeAttendanceRequest):
     """Save finalized attendance (after review) to Firestore."""
@@ -235,6 +245,15 @@ def finalize_attendance(request: FinalizeAttendanceRequest):
     date_str = now.strftime("%Y-%m-%d")
     time_str = now.strftime("%H:%M:%S")
     
+    if len(request.records) > 300:
+        raise HTTPException(status_code=400, detail="Too many records in one request")
+
+    registered = _registered_student_names()
+    unknown = sorted({r.name for r in request.records if registered and r.name not in registered})
+    if unknown:
+        shown = ", ".join(unknown[:5]) + ("…" if len(unknown) > 5 else "")
+        raise HTTPException(status_code=400, detail=f"Not registered as students: {shown}")
+
     saved_count = 0
     duplicate_count = 0
     try:
@@ -367,10 +386,17 @@ def get_teacher_today_logs():
 @router.get("/teacher/logs")
 def get_teacher_all_logs():
     try:
-        from config.firebase_admin import get_firestore_db
+        from datetime import timedelta
+        from config.firebase_admin import get_firestore_db, get_ist_now
         from firebase_admin import firestore
         db = get_firestore_db()
-        docs = db.collection('teacher_attendance').order_by('date', direction=firestore.Query.DESCENDING).stream()
+        since = (get_ist_now() - timedelta(days=31)).strftime('%Y-%m-%d')
+        docs = (
+            db.collection('teacher_attendance')
+            .where('date', '>=', since)
+            .order_by('date', direction=firestore.Query.DESCENDING)
+            .stream()
+        )
         
         logs = []
         for doc in docs:

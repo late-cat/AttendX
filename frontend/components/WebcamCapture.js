@@ -25,6 +25,9 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
     const [manualCapturePreview, setManualCapturePreview] = useState(null);
     const [facingMode, setFacingMode] = useState('user'); // 'user' (front) or 'environment' (rear)
     const [devices, setDevices] = useState([]);
+    const [ready, setReady] = useState(false);
+    const [flash, setFlash] = useState(false);
+    const [processing, setProcessing] = useState(false);
     const blinkTrackerRef = useRef(null);
     const manualCaptureRef = useRef(null);
     const submissionStartedRef = useRef(false);
@@ -37,9 +40,39 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
         [setDevices]
     );
 
-    useEffect(() => {
-        navigator.mediaDevices.enumerateDevices().then(handleDevices);
+    const listCameras = useCallback(() => {
+        navigator.mediaDevices?.enumerateDevices?.().then(handleDevices).catch(() => { });
     }, [handleDevices]);
+
+    useEffect(() => {
+        listCameras();
+    }, [listCameras]);
+
+    // Escape closes the camera, like any other dialog.
+    useEffect(() => {
+        const onKey = (event) => { if (event.key === 'Escape') onClose?.(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
+
+    // The front camera is shown mirrored, the way people expect to see themselves.
+    // Only the picture on screen is flipped: the photos that are sent are not.
+    const mirrored = facingMode === 'user';
+    const onScreen = (x) => (mirrored ? 1 - x : x);
+
+    const explainCameraError = (error) => {
+        const name = error?.name || '';
+        if (name === 'NotAllowedError' || name === 'SecurityError') {
+            return 'The camera is blocked for this site. Allow it from the icon in the address bar, then open the camera again.';
+        }
+        if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+            return facingMode === 'environment' ? 'This device has no rear camera. Switched back to the front one.' : 'No camera was found on this device.';
+        }
+        if (name === 'NotReadableError' || name === 'AbortError') {
+            return 'Another app is using the camera. Close it and open the camera again.';
+        }
+        return 'This camera is unavailable. Try switching back or check browser permissions.';
+    };
 
     const convertFramesToBlobs = useCallback(async (sources) => Promise.all(sources.map(async source => {
         const res = await fetch(source);
@@ -77,15 +110,23 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
             return [...previous, { id: photoId, src: imageSrc }];
         });
         setRetakePhotoId(null);
-    }, [livenessMode, retakePhotoId]);
+        setFlash(true);
+        setTimeout(() => setFlash(false), 160);
+    }, [livenessMode, livenessState, retakePhotoId, convertFramesToBlobs]);
 
     const confirmUpload = async () => {
         const sources = livenessMode
             ? (imgSrc ? [imgSrc] : [])
             : queuedPhotos.map(photo => photo.src);
-        if (sources.length === 0) return;
-        const blobs = await convertFramesToBlobs(sources);
-        onCapture(blobs);
+        if (sources.length === 0 || processing) return;
+        setProcessing(true);
+        try {
+            const blobs = await convertFramesToBlobs(sources);
+            onCapture(blobs);
+        } catch {
+            setProcessing(false);
+            setCameraError('Could not prepare the photos. Try taking them again.');
+        }
     };
 
     const removeQueuedPhoto = (id) => {
@@ -131,7 +172,11 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
                         submissionStartedRef.current = true;
                         setLivenessState('submitting');
                         const currentFrame = webcamRef.current?.getScreenshot();
-                        if (!currentFrame) return;
+                        if (!currentFrame) {
+                            submissionStartedRef.current = false;
+                            setLivenessState('monitoring');
+                            return;
+                        }
                         const blobs = await convertFramesToBlobs([currentFrame]);
                         onCaptureRef.current(blobs, { livenessState: 'client_blink', blinkDetected: true });
                     }
@@ -151,6 +196,7 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
 
     const toggleCamera = () => {
         setCameraError('');
+        setReady(false);
         setFacingMode(prev => prev === 'user' ? 'environment' : 'user');
     };
 
@@ -166,7 +212,7 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
     }[livenessState] || `Blink to automatically ${livenessAction}.`;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm animate-in fade-in p-2 sm:p-4">
+        <div className="camera-dialog fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm animate-in fade-in p-2 sm:p-4" role="dialog" aria-modal="true" aria-label={livenessMode ? 'Live presence verification' : 'Capture live photo'}>
             <div className="relative flex h-[calc(100dvh-1rem)] w-full max-w-7xl flex-col overflow-hidden rounded-[28px] border border-slate-200/60 bg-white/95 shadow-2xl backdrop-blur-xl sm:h-[calc(100dvh-2rem)] sm:rounded-[32px] sm:border-slate-200 sm:p-5">
 
                 <button
@@ -180,7 +226,7 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
                 <div className="flex shrink-0 flex-col items-center gap-2 p-3 pb-2 sm:mb-4 sm:p-0">
                     <h2 className="m-0 text-xl font-bold text-slate-800 sm:text-2xl">{livenessMode ? 'Live Presence Verification' : 'Capture Live Photo'}</h2>
 
-                    {!livenessMode && <p className="m-0 text-center text-sm font-semibold text-slate-500">Add up to 3 photos</p>}
+                    {!livenessMode && <p className="m-0 text-center text-sm font-semibold text-slate-500">{queuedPhotos.length === 0 ? 'Add up to 3 photos of the class' : `${queuedPhotos.length} of 3 photos added`}</p>}
 
                     {locationStatus && (
                         <div className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-bold shadow-sm ${
@@ -207,18 +253,25 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
                                 screenshotFormat="image/jpeg"
                                 screenshotQuality={0.78}
                                 videoConstraints={{ facingMode }}
-                                onUserMedia={() => setCameraError('')}
-                                onUserMediaError={() => {
-                                    setCameraError('This camera is unavailable. Try switching back or check browser permissions.');
+                                onUserMedia={() => { setCameraError(''); setReady(true); listCameras(); }}
+                                onUserMediaError={(error) => {
+                                    setCameraError(explainCameraError(error));
+                                    setReady(false);
                                     setFacingMode('user');
                                 }}
                                 className="w-full h-full object-cover"
+                                style={mirrored ? { transform: 'scaleX(-1)' } : undefined}
                             />
+
+                            {!ready && !cameraError && (
+                                <div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-white/80" role="status">Starting camera…</div>
+                            )}
+                            {flash && <div className="pointer-events-none absolute inset-0 z-20 bg-white/70" aria-hidden="true" />}
 
                             <div className="pointer-events-none absolute inset-0">
                                 {livenessMode && <>
-                                    <div className="absolute inset-x-[18%] bottom-[16%] top-[16%] rounded-[32%] border-2 border-dashed border-amber-300 shadow-[0_0_0_9999px_rgba(15,23,42,0.12)]" />
-                                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-slate-900/60 px-3 py-1 text-xs font-semibold text-white">Keep your face inside the guide and blink naturally</div>
+                                    <div className="absolute left-1/2 top-[46%] h-[70%] max-w-[82%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-2 border-dashed border-amber-300 shadow-[0_0_0_9999px_rgba(15,23,42,0.28)]" style={{ aspectRatio: '3 / 4' }} />
+                                    <div className="absolute bottom-24 left-1/2 z-20 w-max max-w-[92%] -translate-x-1/2 rounded-full bg-slate-900/75 px-4 py-1.5 text-center text-sm font-semibold text-white shadow-md">{trackingState.face_box ? 'Keep your face inside the oval' : livenessMessage}</div>
                                 </>}
                                 {livenessMode && trackingState.face_box && (
                                     <>
@@ -231,7 +284,7 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
                                                 if (!trackingState.eye_points || trackingState.eye_points.length === 0) return null;
                                                 const center = trackingState.eye_points[0];
                                                 
-                                                const cx = center.x * (trackingState.videoWidth || 1280);
+                                                const cx = onScreen(center.x) * (trackingState.videoWidth || 1280);
                                                 const cy = center.y * (trackingState.videoHeight || 720);
                                                 return (
                                                     <g className="transition-all duration-75">
@@ -252,7 +305,7 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
                                         <span 
                                             className="absolute z-20 whitespace-nowrap rounded-full bg-slate-950/80 px-4 py-2 text-sm font-bold text-cyan-200 shadow-md backdrop-blur-md transition-all duration-150" 
                                             style={{ 
-                                                left: `${(trackingState.face_box.x + trackingState.face_box.w / 2) * 100}%`, 
+                                                left: `${onScreen(trackingState.face_box.x + trackingState.face_box.w / 2) * 100}%`, 
                                                 top: `${(trackingState.face_box.y) * 100}%`,
                                                 transform: 'translate(-50%, -150%)'
                                             }}
@@ -284,6 +337,7 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
                                 onClick={toggleCamera}
                                 title="Switch Camera"
                                 aria-label="Switch Camera"
+                                style={devices.length === 1 ? { visibility: 'hidden' } : undefined}
                                 className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-white/70 bg-white/20 text-white shadow-[0_4px_16px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all hover:bg-white/30 hover:border-white active:scale-95"
                             >
                                 <FlipCameraIcon />
@@ -293,7 +347,7 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
                                     livenessState === 'tracking_error' ? (
                                         <button
                                             onClick={capture}
-                                            disabled={locationStatus === 'verifying'}
+                                            disabled={locationStatus === 'verifying' || !ready}
                                             className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/50 bg-white px-5 py-3.5 font-bold text-slate-900 shadow-[0_4px_16px_rgba(0,0,0,0.4)] backdrop-blur-md transition-all hover:bg-slate-50 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50"
                                         >
                                             <CameraIcon size="md" /> Capture Manually
@@ -304,7 +358,7 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
                                         {(queuedPhotos.length < 3 || retakePhotoId !== null) && (
                                             <button
                                                 onClick={capture}
-                                                disabled={locationStatus === 'verifying'}
+                                                disabled={locationStatus === 'verifying' || !ready || processing}
                                                 className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl border border-white/50 bg-white px-4 py-3.5 font-bold text-slate-900 shadow-[0_4px_16px_rgba(0,0,0,0.4)] backdrop-blur-md transition-all hover:bg-slate-50 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50"
                                             >
                                                 <CameraIcon size="md" /> {retakePhotoId !== null ? 'Retake Photo' : 'Add Photo'}
@@ -313,9 +367,10 @@ export default function WebcamCapture({ onCapture, onClose, locationStatus, loca
                                         {queuedPhotos.length > 0 && (
                                             <button
                                                 onClick={confirmUpload}
-                                                className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl border border-emerald-400 bg-emerald-500 px-4 py-3.5 font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.4)] transition-all hover:bg-emerald-600 active:scale-[.98]"
+                                                disabled={processing}
+                                                className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl border border-emerald-400 bg-emerald-500 px-4 py-3.5 font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.4)] transition-all hover:bg-emerald-600 active:scale-[.98] disabled:opacity-60"
                                             >
-                                                <CheckIcon size="md" /> Process {queuedPhotos.length}
+                                                <CheckIcon size="md" /> {processing ? 'Preparing…' : `Process ${queuedPhotos.length} photo${queuedPhotos.length === 1 ? '' : 's'}`}
                                             </button>
                                         )}
                                     </>

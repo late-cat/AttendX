@@ -328,14 +328,26 @@ def get_students_with_attendance(refresh: bool = False):
         logs = get_attendance_logs(days=15)
         
         attendance_by_student = defaultdict(set)
+        days_taken = set()
+        days_taken_by_class = defaultdict(set)
         for log in logs:
             attendance_by_student[log['Name']].add(log['Date'])
-            
+            days_taken.add(log['Date'])
+            if log.get('Class'):
+                days_taken_by_class[(str(log['Class']), str(log.get('Section') or '').upper())].add(log['Date'])
+
+        # The share of the days on which attendance was actually taken for the
+        # student's class. Counting all 15 calendar days marked everyone absent
+        # on weekends, holidays and every day before the system was first used.
         period_days = 15
         for student in students:
-            days_present = len(attendance_by_student.get(student['name'], set()))
-            student['days_present'] = days_present
-            student['attendance_pct'] = round((days_present / period_days) * 100)
+            present = attendance_by_student.get(student['name'], set())
+            group = (str(student.get('class_name') or ''), str(student.get('section') or '').upper())
+            held = days_taken_by_class.get(group) or days_taken
+            held = held | present
+            student['days_present'] = len(present)
+            student['days_held'] = len(held)
+            student['attendance_pct'] = round(len(present) / len(held) * 100) if held else 0
             
         result = {
             "students": students,

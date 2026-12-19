@@ -47,3 +47,9 @@
 .from-violet-500\/10 { --tw-gradient-from: rgba(79, 70, 229, 0.1) var(--tw-gradient-from-position); }
 .to-cyan-500\/10 { --tw-gradient-to: rgba(14, 165, 233, 0.1) var(--tw-gradient-to-position); }
 .via-cyan-500\/10 { --tw-gradient-stops: var(--tw-gradient-from), rgba(14, 165, 233, 0.1) var(--tw-gradient-via-position), var(--tw-gradient-to); }
+
+/* The camera sits on a dark picture: there, white text stays white. Without this
+   the rule above turned its hints, the remove buttons and the switch-camera icon
+   dark on dark, so they could not be read. */
+.camera-dialog .text-white { color: #fff !important; }
+.camera-dialog .text-white\/80 { color: rgba(255, 255, 255, 0.8) !important; }

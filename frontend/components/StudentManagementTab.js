@@ -289,7 +289,7 @@ export default function StudentManagementTab({ onDataChange, canDelete = true })
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-2 flex-shrink-0">
-                                            <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 shadow-sm">{pct}%</span>
+                                            <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 shadow-sm" title={student.days_held ? `Present ${student.days_present} of the ${student.days_held} days attendance was taken` : 'Attendance has not been taken yet'}>{pct}%</span>
                                             {canDelete && <button
                                                 onClick={() => handleDelete(student.name)}
                                                 aria-label={`Delete ${student.name}`}

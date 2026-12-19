@@ -111,8 +111,12 @@ def get_attendance_logs_by_date(date: str) -> list:
     """Fetch logs for specific date"""
     try:
         db = get_firestore_db()
-        docs = db.collection('attendance_logs').where('date', '==', date).order_by('time', direction=firestore.Query.DESCENDING).stream()
-        return [{'Name': d.get('name'), 'Date': d.get('date'), 'Time': d.get('time'), 'Class': d.get('class_name', ''), 'Section': d.get('section', ''), 'Subject': d.get('subject', ''), 'Source': d.get('source', 'AI_Camera')} for d in [doc.to_dict() for doc in docs]]
+        # Sorted here and not by the database: filtering on one field and ordering by
+        # another needs a composite index, and without it the day came back empty.
+        docs = db.collection('attendance_logs').where('date', '==', date).stream()
+        logs = [{'Name': d.get('name'), 'Date': d.get('date'), 'Time': d.get('time'), 'Class': d.get('class_name', ''), 'Section': d.get('section', ''), 'Subject': d.get('subject', ''), 'Source': d.get('source', 'AI_Camera')} for d in [doc.to_dict() for doc in docs]]
+        logs.sort(key=lambda log: log['Time'] or '', reverse=True)
+        return logs
     except Exception as e:
         logger.error(f"❌ Failed to fetch logs for {date}: {e}")
         return []
@@ -308,6 +312,25 @@ def get_today_attendance() -> dict:
         logger.error(f"❌ Failed to fetch today's attendance: {e}")
         return {'logs': [], 'stats': {'present': 0, 'total_entries': 0}}
 
+def _delete_all(db, docs) -> int:
+    """Delete documents in batches (Firestore takes at most 500 writes in one)."""
+    deleted = 0
+    batch = db.batch()
+    pending = 0
+    for doc in docs:
+        batch.delete(doc.reference)
+        pending += 1
+        if pending == 400:
+            batch.commit()
+            deleted += pending
+            batch = db.batch()
+            pending = 0
+    if pending:
+        batch.commit()
+        deleted += pending
+    return deleted
+
+
 def cleanup_old_logs(days: int = 15) -> int:
     """Delete old logs"""
     try:
@@ -315,11 +338,7 @@ def cleanup_old_logs(days: int = 15) -> int:
         cutoff_date = (get_ist_now() - timedelta(days=days)).strftime('%Y-%m-%d')
         old_docs = db.collection('attendance_logs').where('date', '<', cutoff_date).stream()
         
-        deleted = 0
-        for doc in old_docs:
-            doc.reference.delete()
-            deleted += 1
-        return deleted
+        return _delete_all(db, old_docs)
     except Exception as e:
         logger.error(f"❌ Failed to cleanup: {e}")
         return 0
@@ -331,14 +350,10 @@ def clear_today_attendance_firestore() -> int:
         today_str = get_ist_now().strftime('%Y-%m-%d')
         docs = db.collection('attendance_logs').where('date', '==', today_str).stream()
         
-        deleted = 0
-        for doc in docs:
-            doc.reference.delete()
-            deleted += 1
-        return deleted
+        return _delete_all(db, docs)
     except Exception as e:
         logger.error(f"❌ Failed to clear today: {e}")
-        return 0
+        raise
 
 
 def update_student_metadata(name: str, photo_count: int, class_name: str = "", section: str = "", roll_number: str = ""):
